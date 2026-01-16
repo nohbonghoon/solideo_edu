@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>시스템 리소스 모니터 | Real-time Dashboard</title>
+    <meta name="description" content="실시간 시스템 리소스 모니터링 대시보드 - CPU, GPU, 메모리, 디스크, 네트워크 추적">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <span class="logo-icon">📊</span>
+                    <h1>시스템 리소스 모니터</h1>
+                </div>
+                <div class="header-status">
+                    <div class="connection-status" id="connectionStatus">
+                        <span class="status-dot"></span>
+                        <span class="status-text">연결 중...</span>
+                    </div>
+                    <div class="timer-display" id="timerDisplay">
+                        <span class="timer-label">경과 시간</span>
+                        <span class="timer-value" id="elapsedTime">00:00</span>
+                        <span class="timer-separator">/</span>
+                        <span class="timer-target">05:00</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Control Bar -->
+            <div class="control-bar">
+                <div class="control-buttons">
+                    <button class="btn btn-primary" id="btnStart">
+                        <span class="btn-icon">▶</span>
+                        모니터링 시작
+                    </button>
+                    <button class="btn btn-secondary" id="btnStop" disabled>
+                        <span class="btn-icon">⏹</span>
+                        중지
+                    </button>
+                    <button class="btn btn-accent" id="btnReport" disabled>
+                        <span class="btn-icon">📄</span>
+                        PDF 리포트 생성
+                    </button>
+                </div>
+                <div class="data-points">
+                    <span class="data-points-label">데이터 포인트:</span>
+                    <span class="data-points-value" id="dataPointsCount">0</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Grid -->
+            <div class="dashboard-grid">
+                <!-- CPU Card -->
+                <div class="metric-card cpu-card">
+                    <div class="card-header">
+                        <span class="card-icon">🖥️</span>
+                        <h2>CPU</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="gauge-container">
+                            <div class="gauge-value" id="cpuPercent">0%</div>
+                            <div class="gauge-ring">
+                                <svg viewBox="0 0 100 100">
+                                    <circle class="gauge-bg" cx="50" cy="50" r="45"></circle>
+                                    <circle class="gauge-fill cpu-gauge" id="cpuGauge" cx="50" cy="50" r="45"></circle>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="metric-details">
+                            <div class="metric-item">
+                                <span class="metric-label">코어</span>
+                                <span class="metric-value" id="cpuCores">-</span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">주파수</span>
+                                <span class="metric-value" id="cpuFreq">- MHz</span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">온도</span>
+                                <span class="metric-value" id="cpuTemp">-°C</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- GPU Card -->
+                <div class="metric-card gpu-card">
+                    <div class="card-header">
+                        <span class="card-icon">🎮</span>
+                        <h2>GPU</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="gauge-container">
+                            <div class="gauge-value" id="gpuPercent">0%</div>
+                            <div class="gauge-ring">
+                                <svg viewBox="0 0 100 100">
+                                    <circle class="gauge-bg" cx="50" cy="50" r="45"></circle>
+                                    <circle class="gauge-fill gpu-gauge" id="gpuGauge" cx="50" cy="50" r="45"></circle>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="metric-details">
+                            <div class="metric-item">
+                                <span class="metric-label">VRAM</span>
+                                <span class="metric-value" id="gpuVram">- GB</span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">온도</span>
+                                <span class="metric-value" id="gpuTemp">-°C</span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">전력</span>
+                                <span class="metric-value" id="gpuPower">- W</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Memory Card -->
+                <div class="metric-card memory-card">
+                    <div class="card-header">
+                        <span class="card-icon">💾</span>
+                        <h2>메모리</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="memory-usage">
+                            <div class="memory-bar-container">
+                                <div class="memory-bar" id="memoryBar" style="width: 0%"></div>
+                            </div>
+                            <div class="memory-text">
+                                <span id="memoryUsed">0</span> / <span id="memoryTotal">0</span> GB
+                                <span class="memory-percent" id="memoryPercent">(0%)</span>
+                            </div>
+                        </div>
+                        <div class="metric-details">
+                            <div class="metric-item">
+                                <span class="metric-label">사용 가능</span>
+                                <span class="metric-value" id="memoryAvailable">- GB</span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">스왑</span>
+                                <span class="metric-value" id="memorySwap">- GB</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Network Card -->
+                <div class="metric-card network-card">
+                    <div class="card-header">
+                        <span class="card-icon">🌐</span>
+                        <h2>네트워크</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="network-speeds">
+                            <div class="speed-item upload">
+                                <span class="speed-icon">↑</span>
+                                <span class="speed-value" id="uploadSpeed">0.00</span>
+                                <span class="speed-unit">MB/s</span>
+                            </div>
+                            <div class="speed-item download">
+                                <span class="speed-icon">↓</span>
+                                <span class="speed-value" id="downloadSpeed">0.00</span>
+                                <span class="speed-unit">MB/s</span>
+                            </div>
+                        </div>
+                        <div class="metric-details">
+                            <div class="metric-item">
+                                <span class="metric-label">총 전송</span>
+                                <span class="metric-value" id="totalSent">- GB</span>
+                            </div>
+                            <div class="metric-item">
+                                <span class="metric-label">총 수신</span>
+                                <span class="metric-value" id="totalReceived">- GB</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Disk Section -->
+            <div class="disk-section">
+                <div class="section-header">
+                    <span class="section-icon">💿</span>
+                    <h2>디스크 사용량</h2>
+                </div>
+                <div class="disk-grid" id="diskGrid">
+                    <!-- Disk items will be dynamically inserted -->
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="charts-section">
+                <div class="chart-card main-chart">
+                    <div class="chart-header">
+                        <h3>실시간 모니터링 그래프</h3>
+                        <div class="chart-legend">
+                            <span class="legend-item cpu"><span class="legend-dot"></span>CPU</span>
+                            <span class="legend-item gpu"><span class="legend-dot"></span>GPU</span>
+                            <span class="legend-item memory"><span class="legend-dot"></span>메모리</span>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="mainChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card network-chart">
+                    <div class="chart-header">
+                        <h3>네트워크 트래픽</h3>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="networkChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Process Table -->
+            <div class="process-section">
+                <div class="section-header">
+                    <span class="section-icon">⚙️</span>
+                    <h2>상위 프로세스</h2>
+                </div>
+                <div class="process-tables">
+                    <div class="process-table-container">
+                        <h4>CPU 사용률 Top 5</h4>
+                        <table class="process-table" id="cpuProcessTable">
+                            <thead>
+                                <tr>
+                                    <th>이름</th>
+                                    <th>PID</th>
+                                    <th>CPU %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Process rows will be dynamically inserted -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="process-table-container">
+                        <h4>메모리 사용률 Top 5</h4>
+                        <table class="process-table" id="memoryProcessTable">
+                            <thead>
+                                <tr>
+                                    <th>이름</th>
+                                    <th>PID</th>
+                                    <th>메모리 %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Process rows will be dynamically inserted -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>시스템 리소스 모니터 v1.0 | 실시간 데이터 수집 및 PDF 리포트 생성</p>
+        </footer>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Scripts -->
+    <script src="/js/charts.js"></script>
+    <script src="/js/socket.js"></script>
+    <script src="/js/main.js"></script>
+</body>
+</html>
