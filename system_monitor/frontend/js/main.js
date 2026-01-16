@@ -173,21 +173,47 @@ function updateDisk(disk) {
     if (!disk?.partitions) return;
 
     const container = document.getElementById('diskGrid');
-    container.innerHTML = disk.partitions.map(p => {
+    container.innerHTML = '';
+
+    disk.partitions.forEach(p => {
         const barClass = p.percent > 90 ? 'danger' : p.percent > 70 ? 'warning' : '';
-        return `
-            <div class="disk-item">
-                <div class="disk-header">
-                    <span class="disk-name">${p.device}</span>
-                    <span class="disk-percent">${p.percent}%</span>
-                </div>
-                <div class="disk-bar">
-                    <div class="disk-bar-fill ${barClass}" style="width: ${p.percent}%"></div>
-                </div>
-                <div class="disk-info">${p.used} / ${p.total} GB</div>
-            </div>
-        `;
-    }).join('');
+
+        const item = document.createElement('div');
+        item.className = 'disk-item';
+
+        const header = document.createElement('div');
+        header.className = 'disk-header';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'disk-name';
+        nameSpan.textContent = p.device;
+
+        const percentSpan = document.createElement('span');
+        percentSpan.className = 'disk-percent';
+        percentSpan.textContent = p.percent + '%';
+
+        header.appendChild(nameSpan);
+        header.appendChild(percentSpan);
+
+        const bar = document.createElement('div');
+        bar.className = 'disk-bar';
+
+        const barFill = document.createElement('div');
+        barFill.className = 'disk-bar-fill ' + barClass;
+        barFill.style.width = p.percent + '%';
+
+        bar.appendChild(barFill);
+
+        const info = document.createElement('div');
+        info.className = 'disk-info';
+        info.textContent = p.used + ' / ' + p.total + ' GB';
+
+        item.appendChild(header);
+        item.appendChild(bar);
+        item.appendChild(info);
+
+        container.appendChild(item);
+    });
 }
 
 function updateProcesses(processes) {
@@ -196,21 +222,39 @@ function updateProcesses(processes) {
     const cpuTable = document.querySelector('#cpuProcessTable tbody');
     const memTable = document.querySelector('#memoryProcessTable tbody');
 
-    cpuTable.innerHTML = (processes.top_cpu || []).slice(0, 5).map(p => `
-        <tr>
-            <td>${p.name?.substring(0, 25) || 'N/A'}</td>
-            <td>${p.pid}</td>
-            <td>${p.cpu_percent}%</td>
-        </tr>
-    `).join('');
+    // CPU 프로세스 업데이트
+    cpuTable.innerHTML = '';
+    (processes.top_cpu || []).slice(0, 5).forEach(p => {
+        const row = document.createElement('tr');
 
-    memTable.innerHTML = (processes.top_memory || []).slice(0, 5).map(p => `
-        <tr>
-            <td>${p.name?.substring(0, 25) || 'N/A'}</td>
-            <td>${p.pid}</td>
-            <td>${p.memory_percent?.toFixed(1)}%</td>
-        </tr>
-    `).join('');
+        const nameCell = row.insertCell();
+        nameCell.textContent = (p.name || 'N/A').substring(0, 25);
+
+        const pidCell = row.insertCell();
+        pidCell.textContent = p.pid;
+
+        const percentCell = row.insertCell();
+        percentCell.textContent = p.cpu_percent + '%';
+
+        cpuTable.appendChild(row);
+    });
+
+    // 메모리 프로세스 업데이트
+    memTable.innerHTML = '';
+    (processes.top_memory || []).slice(0, 5).forEach(p => {
+        const row = document.createElement('tr');
+
+        const nameCell = row.insertCell();
+        nameCell.textContent = (p.name || 'N/A').substring(0, 25);
+
+        const pidCell = row.insertCell();
+        pidCell.textContent = p.pid;
+
+        const percentCell = row.insertCell();
+        percentCell.textContent = (p.memory_percent || 0).toFixed(1) + '%';
+
+        memTable.appendChild(row);
+    });
 }
 
 function showToast(message, type = 'info') {
@@ -218,11 +262,18 @@ function showToast(message, type = 'info') {
     const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
 
     const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.innerHTML = `
-        <span class="toast-icon">${icons[type]}</span>
-        <span class="toast-message">${message}</span>
-    `;
+    toast.className = 'toast ' + type;
+
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'toast-icon';
+    iconSpan.textContent = icons[type] || 'ℹ️';
+
+    const messageSpan = document.createElement('span');
+    messageSpan.className = 'toast-message';
+    messageSpan.textContent = message;
+
+    toast.appendChild(iconSpan);
+    toast.appendChild(messageSpan);
 
     container.appendChild(toast);
     setTimeout(() => toast.remove(), 4000);

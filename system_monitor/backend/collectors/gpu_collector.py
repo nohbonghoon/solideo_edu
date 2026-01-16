@@ -3,10 +3,11 @@ import platform
 
 class GPUCollector:
     """GPU 관련 시스템 정보를 수집하는 클래스"""
-    
+
     def __init__(self):
         self.nvidia_available = False
         self.pynvml_initialized = False
+        self.pynvml = None
         self._init_nvidia()
     
     def _init_nvidia(self):
@@ -14,10 +15,12 @@ class GPUCollector:
         try:
             import pynvml
             pynvml.nvmlInit()
+            self.pynvml = pynvml
             self.pynvml_initialized = True
             self.nvidia_available = True
         except:
             self.nvidia_available = False
+            self.pynvml = None
     
     def collect(self) -> dict:
         """GPU 정보를 수집하여 반환"""
@@ -51,8 +54,10 @@ class GPUCollector:
         """NVIDIA GPU 정보 수집 (pynvml 사용)"""
         gpus = []
         try:
-            import pynvml
-            
+            if not self.pynvml:
+                return gpus
+
+            pynvml = self.pynvml
             device_count = pynvml.nvmlDeviceGetCount()
             
             for i in range(device_count):
@@ -164,9 +169,8 @@ class GPUCollector:
     
     def __del__(self):
         """정리 작업"""
-        if self.pynvml_initialized:
+        if self.pynvml_initialized and self.pynvml:
             try:
-                import pynvml
-                pynvml.nvmlShutdown()
+                self.pynvml.nvmlShutdown()
             except:
                 pass

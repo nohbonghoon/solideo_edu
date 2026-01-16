@@ -133,16 +133,28 @@ class PDFReportGenerator:
         
         return filepath
     
+    def _safe_get(self, obj, *keys, default=0):
+        """안전한 중첩 딕셔너리 접근"""
+        try:
+            for key in keys:
+                if isinstance(obj, dict):
+                    obj = obj.get(key, {})
+                else:
+                    return default
+            return obj if obj and obj not in [{}, None] else default
+        except (TypeError, AttributeError):
+            return default
+
     def _create_summary_table(self, data: dict) -> Table:
         """요약 통계 테이블 생성"""
         history = data.get('history', [])
-        
+
         if not history:
             return Paragraph('데이터 없음', self.styles['Normal'])
-        
-        # 통계 계산
-        cpu_values = [h.get('cpu', {}).get('percent', 0) for h in history]
-        memory_values = [h.get('memory', {}).get('virtual', {}).get('percent', 0) for h in history]
+
+        # 통계 계산 - 안전한 접근
+        cpu_values = [self._safe_get(h, 'cpu', 'percent', default=0) for h in history]
+        memory_values = [self._safe_get(h, 'memory', 'virtual', 'percent', default=0) for h in history]
         
         summary_data = [
             ['지표', '평균', '최소', '최대'],
@@ -160,10 +172,12 @@ class PDFReportGenerator:
         if data.get('gpu', {}).get('available'):
             gpu_values = []
             for h in history:
-                gpus = h.get('gpu', {}).get('gpus', [])
-                if gpus:
-                    gpu_values.append(gpus[0].get('percent', 0))
-            
+                gpus = self._safe_get(h, 'gpu', 'gpus', default=[])
+                if gpus and len(gpus) > 0:
+                    percent = self._safe_get(gpus[0], 'percent', default=0)
+                    if percent > 0:
+                        gpu_values.append(percent)
+
             if gpu_values:
                 summary_data.append([
                     'GPU 사용률 (%)',
@@ -187,15 +201,15 @@ class PDFReportGenerator:
     
     def _create_cpu_section(self, data: dict) -> Table:
         """CPU 섹션 테이블"""
-        latest = data.get('latest', {}).get('cpu', {})
-        
+        latest = self._safe_get(data, 'latest', 'cpu', default={})
+
         cpu_data = [
             ['항목', '값'],
-            ['현재 사용률', f"{latest.get('percent', 0)}%"],
-            ['물리 코어', f"{latest.get('cores', {}).get('physical', 'N/A')}개"],
-            ['논리 코어', f"{latest.get('cores', {}).get('logical', 'N/A')}개"],
-            ['현재 주파수', f"{latest.get('frequency', {}).get('current', 0)} MHz"],
-            ['온도', f"{latest.get('temperature', 'N/A')}°C" if latest.get('temperature') else 'N/A'],
+            ['현재 사용률', f"{self._safe_get(latest, 'percent', default=0)}%"],
+            ['물리 코어', f"{self._safe_get(latest, 'cores', 'physical', default='N/A')}개"],
+            ['논리 코어', f"{self._safe_get(latest, 'cores', 'logical', default='N/A')}개"],
+            ['현재 주파수', f"{self._safe_get(latest, 'frequency', 'current', default=0)} MHz"],
+            ['온도', f"{self._safe_get(latest, 'temperature', default='N/A')}°C" if self._safe_get(latest, 'temperature') else 'N/A'],
         ]
         
         table = Table(cpu_data, colWidths=[5*cm, 5*cm])
@@ -212,21 +226,21 @@ class PDFReportGenerator:
     
     def _create_gpu_section(self, data: dict) -> Table:
         """GPU 섹션 테이블"""
-        latest_gpu = data.get('latest', {}).get('gpu', {})
-        gpus = latest_gpu.get('gpus', [])
-        
-        if not gpus:
+        latest_gpu = self._safe_get(data, 'latest', 'gpu', default={})
+        gpus = self._safe_get(latest_gpu, 'gpus', default=[])
+
+        if not gpus or len(gpus) == 0:
             return Paragraph('GPU 정보 없음', self.styles['Normal'])
-        
+
         gpu = gpus[0]  # 첫 번째 GPU
-        
+
         gpu_data = [
             ['항목', '값'],
-            ['GPU 이름', gpu.get('name', 'N/A')],
-            ['사용률', f"{gpu.get('percent', 0)}%"],
-            ['VRAM 사용', f"{gpu.get('memory', {}).get('used', 0):.1f} / {gpu.get('memory', {}).get('total', 0):.1f} GB"],
-            ['온도', f"{gpu.get('temperature', 'N/A')}°C" if gpu.get('temperature') else 'N/A'],
-            ['전력 소비', f"{gpu.get('power', {}).get('current', 'N/A')} W" if gpu.get('power', {}).get('current') else 'N/A'],
+            ['GPU 이름', self._safe_get(gpu, 'name', default='N/A')],
+            ['사용률', f"{self._safe_get(gpu, 'percent', default=0)}%"],
+            ['VRAM 사용', f"{self._safe_get(gpu, 'memory', 'used', default=0):.1f} / {self._safe_get(gpu, 'memory', 'total', default=0):.1f} GB"],
+            ['온도', f"{self._safe_get(gpu, 'temperature', default='N/A')}°C" if self._safe_get(gpu, 'temperature') else 'N/A'],
+            ['전력 소비', f"{self._safe_get(gpu, 'power', 'current', default='N/A')} W" if self._safe_get(gpu, 'power', 'current') else 'N/A'],
         ]
         
         table = Table(gpu_data, colWidths=[5*cm, 8*cm])
@@ -243,14 +257,14 @@ class PDFReportGenerator:
     
     def _create_memory_section(self, data: dict) -> Table:
         """메모리 섹션 테이블"""
-        latest = data.get('latest', {}).get('memory', {}).get('virtual', {})
-        
+        latest = self._safe_get(data, 'latest', 'memory', 'virtual', default={})
+
         memory_data = [
             ['항목', '값'],
-            ['총 메모리', f"{latest.get('total', 0):.1f} GB"],
-            ['사용 중', f"{latest.get('used', 0):.1f} GB"],
-            ['사용 가능', f"{latest.get('available', 0):.1f} GB"],
-            ['사용률', f"{latest.get('percent', 0)}%"],
+            ['총 메모리', f"{self._safe_get(latest, 'total', default=0):.1f} GB"],
+            ['사용 중', f"{self._safe_get(latest, 'used', default=0):.1f} GB"],
+            ['사용 가능', f"{self._safe_get(latest, 'available', default=0):.1f} GB"],
+            ['사용률', f"{self._safe_get(latest, 'percent', default=0)}%"],
         ]
         
         table = Table(memory_data, colWidths=[5*cm, 5*cm])
@@ -267,18 +281,19 @@ class PDFReportGenerator:
     
     def _create_disk_section(self, data: dict) -> Table:
         """디스크 섹션 테이블"""
-        partitions = data.get('latest', {}).get('disk', {}).get('partitions', [])
-        
+        partitions = self._safe_get(data, 'latest', 'disk', 'partitions', default=[])
+
         disk_data = [['드라이브', '총 용량', '사용 중', '사용 가능', '사용률']]
-        
+
         for p in partitions[:5]:  # 최대 5개 파티션
-            disk_data.append([
-                p.get('device', 'N/A'),
-                f"{p.get('total', 0):.1f} GB",
-                f"{p.get('used', 0):.1f} GB",
-                f"{p.get('free', 0):.1f} GB",
-                f"{p.get('percent', 0)}%"
-            ])
+            if isinstance(p, dict):
+                disk_data.append([
+                    self._safe_get(p, 'device', default='N/A'),
+                    f"{self._safe_get(p, 'total', default=0):.1f} GB",
+                    f"{self._safe_get(p, 'used', default=0):.1f} GB",
+                    f"{self._safe_get(p, 'free', default=0):.1f} GB",
+                    f"{self._safe_get(p, 'percent', default=0)}%"
+                ])
         
         if len(disk_data) == 1:
             disk_data.append(['N/A', 'N/A', 'N/A', 'N/A', 'N/A'])
@@ -297,14 +312,14 @@ class PDFReportGenerator:
     
     def _create_network_section(self, data: dict) -> Table:
         """네트워크 섹션 테이블"""
-        latest = data.get('latest', {}).get('network', {}).get('io', {})
-        
+        latest = self._safe_get(data, 'latest', 'network', 'io', default={})
+
         network_data = [
             ['항목', '값'],
-            ['총 전송량', f"{latest.get('total_sent_gb', 0):.2f} GB"],
-            ['총 수신량', f"{latest.get('total_recv_gb', 0):.2f} GB"],
-            ['현재 업로드 속도', f"{latest.get('upload_speed', 0):.2f} MB/s"],
-            ['현재 다운로드 속도', f"{latest.get('download_speed', 0):.2f} MB/s"],
+            ['총 전송량', f"{self._safe_get(latest, 'total_sent_gb', default=0):.2f} GB"],
+            ['총 수신량', f"{self._safe_get(latest, 'total_recv_gb', default=0):.2f} GB"],
+            ['현재 업로드 속도', f"{self._safe_get(latest, 'upload_speed', default=0):.2f} MB/s"],
+            ['현재 다운로드 속도', f"{self._safe_get(latest, 'download_speed', default=0):.2f} MB/s"],
         ]
         
         table = Table(network_data, colWidths=[5*cm, 5*cm])
@@ -321,19 +336,20 @@ class PDFReportGenerator:
     
     def _create_process_section(self, data: dict) -> Table:
         """프로세스 섹션 테이블"""
-        processes = data.get('latest', {}).get('processes', {})
-        top_cpu = processes.get('top_cpu', [])[:5]
-        
+        processes = self._safe_get(data, 'latest', 'processes', default={})
+        top_cpu = self._safe_get(processes, 'top_cpu', default=[])[:5]
+
         process_data = [['순위', '프로세스 이름', 'PID', 'CPU %', '메모리 %']]
-        
+
         for i, p in enumerate(top_cpu, 1):
-            process_data.append([
-                str(i),
-                str(p.get('name', 'N/A'))[:20],
-                str(p.get('pid', 'N/A')),
-                f"{p.get('cpu_percent', 0)}%",
-                f"{p.get('memory_percent', 0):.1f}%"
-            ])
+            if isinstance(p, dict):
+                process_data.append([
+                    str(i),
+                    str(self._safe_get(p, 'name', default='N/A'))[:20],
+                    str(self._safe_get(p, 'pid', default='N/A')),
+                    f"{self._safe_get(p, 'cpu_percent', default=0)}%",
+                    f"{self._safe_get(p, 'memory_percent', default=0):.1f}%"
+                ])
         
         if len(process_data) == 1:
             process_data.append(['N/A', 'N/A', 'N/A', 'N/A', 'N/A'])
